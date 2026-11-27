@@ -18,7 +18,8 @@
     "npm:pi-auto-inject",
     "npm:@juicesharp/rpiv-ask-user-question",
     "npm:pi-web-access",
-    "git:github.com/The-Terrans/pi-loop"
+    "git:github.com/The-Terrans/pi-loop",
+    "npm:pi-copy-code"
   ],
   "theme": "dark"
 }

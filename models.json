@@ -1,20 +1,69 @@
 {
- "providers": {
-   "openrouter": {
-     "modelOverrides": {
-       "deepseek/deepseek-v4-pro": {
-         "name": "DeepSeek V4 Pro (via OpenRouter)",
-         "thinkingLevelMap": {
-           "xhigh": "xhigh",
-         },
-         "compat": {
-           "openRouterRouting": {
-             "only": ["deepseek"],
-             "allow_fallbacks": false
-           }
-         }
-       }
-     }
-   }
- }
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "openrouter": {
+      "modelOverrides": {
+        "deepseek/deepseek-v4.1-flash-1017": {
+          // "maxTokens": 262144,
+          "promptCache": { "short": 180, "long": 180 },
+          "compat": {
+            "openRouterRouting": {
+              // "order": ["baseten/fast"],
+              "order": ["together"],
+              "allow_fallbacks": false
+            }
+          }
+        },
+        "meta/muse-ember": {
+          "promptCache": { "short": 180, "long": 180 },
+          "compat": {
+            "openRouterRouting": {
+              "order": ["google-vertex/global"],
+              "allow_fallbacks": false
+            }
+          }
+        }
+      }
+    },
+    // Same OpenRouter model, pinned to DeepSeek's official endpoint.
+    // Separate provider because a model ID can only exist once per provider.
+    "openrouter-deepseek": {
+      "name": "OpenRouter (DeepSeek official)",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "api": "openai-completions",
+      "apiKey": "!jq -r .openrouter.key /home/user/.pi/agent/auth.json",
+      "models": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1017",
+          "name": "deepseek/deepseek-v4.1-flash-1017 (original)",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": null,
+            "max": "max"
+          },
+          "input": ["text", "image"],
+          "cost": { "input": 0.3, "output": 1.2, "cacheRead": 0.006, "cacheWrite": 0 },
+          "contextWindow": 1048576,
+          "maxTokens": 393216,
+          "promptCache": { "short": 3600, "long": 3600 },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "thinkingFormat": "openrouter",
+            "supportsStrictMode": true,
+            "sendSessionAffinityHeaders": true,
+            "requiresReasoningContentOnAssistantMessages": true,
+            "openRouterRouting": {
+              "order": ["deepseek"],
+              "allow_fallbacks": false
+            }
+          }
+        }
+      ]
+    }
+  }
 }

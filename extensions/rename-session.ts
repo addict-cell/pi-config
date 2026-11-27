@@ -1,46 +1,34 @@
 import { Type } from "@earendil-works/pi-ai";
-import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-export default function renameSessionExtension(pi: ExtensionAPI): void {
-	pi.registerTool(defineTool({
+function normalizeSessionName(input: string): string {
+	const name = input.trim();
+	if (!name) throw new Error("Session name must not be empty. Provide a short display name, for example 'fix auth bug'.");
+	return name;
+}
+
+export default function (pi: ExtensionAPI) {
+	pi.registerTool({
 		name: "rename_session",
-		label: "Rename session",
-		description: "Rename the current Pi session using a concise, descriptive title. Only use when the user asks to name or rename the session.",
-		promptSnippet: "Rename the active Pi session",
+		label: "Rename Session",
+		description:
+			"Set the display name of the current session, shown in the session selector instead of the first message. Call only when the user explicitly asks to name or rename the current session.",
+		promptSnippet: "Rename current session when the user asks",
 		promptGuidelines: [
-			"When asked to name or rename the current session, use rename_session rather than editing session files.",
+			"Call rename_session only when the user explicitly asks to name or rename the current session.",
+			"Use a short, specific name describing the session task.",
 		],
 		parameters: Type.Object({
-			name: Type.String({
-				description: "A concise session title (1–120 characters).",
-				minLength: 1,
-				maxLength: 120,
-			}),
+			name: Type.String({ description: "Short display name for the current session, for example 'fix auth bug'" }),
 		}),
-		executionMode: "sequential",
-		annotations: {
-			readOnlyHint: false,
-			destructiveHint: false,
-			idempotentHint: true,
-			openWorldHint: false,
-		},
-
-		async execute(_toolCallId, params, signal) {
-			signal?.throwIfAborted();
-			const name = params.name.replace(/\s+/gu, " ").trim();
-			if (!name || Array.from(name).length > 120) {
-				throw new Error("Session title must contain 1–120 characters after trimming.");
-			}
-			if (/[\u0000-\u001f\u007f-\u009f]/u.test(name)) {
-				throw new Error("Session title must not contain control characters.");
-			}
-
+		async execute(_toolCallId, params) {
+			const name = normalizeSessionName(params.name);
 			const previousName = pi.getSessionName();
-			if (previousName !== name) pi.setSessionName(name);
+			pi.setSessionName(name);
 			return {
-				content: [{ type: "text", text: `Session named: ${name}` }],
-				details: { name, previousName },
+				content: [{ type: "text" as const, text: previousName ? `Renamed session from '${previousName}' to '${name}'.` : `Named session '${name}'.` }],
+				details: { sessionName: name, previousName: previousName ?? null },
 			};
 		},
-	}));
+	});
 }
