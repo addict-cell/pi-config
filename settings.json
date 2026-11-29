@@ -23,7 +23,8 @@
       ]
     },
     "git:github.com/The-Terrans/pi-loop",
-    "npm:pi-copy-code"
+    "npm:pi-copy-code",
+    "git:github.com/The-Terrans/pi-cli-bridge"
   ],
   "theme": "dark"
 }
