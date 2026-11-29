@@ -8,3 +8,4 @@ models-store.json
 bin/
 pi-loop/runs/
 pi-loop/locks/
+pi-cli-bridge/
