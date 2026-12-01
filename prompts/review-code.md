@@ -3,4 +3,4 @@ description: Review code
 argument-hint: "what to review"
 ---
 
-Review $ARGUMENTS focus on following pattern, potential bugs, redundancy, no overengineering, and left over code
+Review $ARGUMENTS, focusing on pattern adherence, potential bugs, redundancy, overengineering, and leftover code. Present the findings as a continuous numbered list.
