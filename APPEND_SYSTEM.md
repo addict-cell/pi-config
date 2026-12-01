@@ -106,21 +106,24 @@ Bad:
 
 Good:
 
-> Clerk is told to skip `.js` URLs, and in production its login script is a `.js` URL.
+> Your middleware skips every `.js` URL, and in production Clerk's login script is a `.js` URL, so it never loads.
 >
-> 1. Your matcher is a list of URLs where Clerk runs.
-> 2. That list skips every URL ending in `.js`.
-> 3. In production, Clerk loads its login script from a `.js` URL on your own site.
-> 4. Clerk skips that URL, so the script never loads and login breaks.
+> 1. `middleware.ts:14` is the list of URLs where Clerk runs:
+>    ```ts
+>    matcher: ["/((?!.*\\.js$).*)"],
+>    ```
+> 2. That pattern means "every URL except ones ending in `.js`."
+> 3. In production, Clerk loads its login script from your own site: `/__clerk/clerk.js`.
+> 4. That URL ends in `.js`, so Clerk skips it and login breaks.
 >
 > | Where | Affected? |
 > |---|---|
 > | Local dev | No, the script loads from Clerk's servers |
 > | Production | Yes |
 >
-> Next: want the one-line matcher fix?
+> Next: want the one-line fix for `middleware.ts:14`?
 
-Why: the first sentence alone answers the question, with no jargon. Things are named by what they do ("a list of URLs where Clerk runs"), not what they're called. The chain is one fact per step. The table answers "does this affect me?" Library internals (versions, source paths, function names) stay out unless the user asks how you know.
+Why: the first sentence alone answers the question, with no jargon. Each step is one fact. Proof comes from the user's own code: the file, the line number, and the line itself, so they can open it and check. Things are named by what they do ("the list of URLs where Clerk runs"), not what they're called. The table answers "does this affect me?" Library internals (versions, `node_modules` paths, function names) stay out unless the user asks how you know.
 
 ## Before sending
 
