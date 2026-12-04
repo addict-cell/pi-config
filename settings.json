@@ -1,11 +1,17 @@
 {
-  "lastChangelogVersion": "1.4.0",
-  "defaultProvider": "",
-  "defaultModel": "",
-  "defaultThinkingLevel": "",
-  "enabledModels": [],
+  "lastChangelogVersion": "1.7.0",
+  "defaultProvider": "claude-bridge",
+  "defaultModel": "claude-opus-5-5",
+  "defaultThinkingLevel": "high",
+  "enabledModels": [
+    "claude-bridge/claude-opus-5-5",
+    "opencode-go/claude-haiku-5-5",
+    "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "openrouter/meta/muse-ember",
+    "openrouter-deepseek/deepseek/deepseek-v4.1-flash-1017"
+  ],
   "editorPaddingX": 0,
-  "hideThinkingBlock": false,
+  "hideThinkingBlock": true,
   "terminal": {
     "showTerminalProgress": true
   },
@@ -24,7 +30,9 @@
     },
     "git:github.com/The-Terrans/pi-loop",
     "npm:pi-copy-code",
-    "git:github.com/The-Terrans/pi-cli-bridge"
+    "git:github.com/The-Terrans/pi-cli-bridge",
+    "npm:pi-copy-code",
+    "npm:pi-claude-bridge"
   ],
   "theme": "dark"
 }
