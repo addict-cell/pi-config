@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Turn an Indeed job search into CSV (page 1 only, no per-job details).
+
+Usage:
+    indeed-jobs "python developer" "Remote" -o jobs.csv
+    indeed-jobs python Jakarta --domain id.indeed.com --sort date --days 3
+    indeed-jobs x --from-file saved-page.md      # parse a saved Markdown page
+
+Fetches the search page through the sibling `sharp-search` client and writes
+columns: title,company,location,extra,job_id,url. Exit codes: 0 ok, 1 fetch
+failed, 2 Indeed sign-in wall, 3 no job cards found.
+"""
+import argparse
+import csv
+import os
+import re
+import subprocess
+import sys
+from urllib.parse import urlencode, urlparse
+
+COLUMNS = ["title", "company", "location", "extra", "job_id", "url"]
+STOP_PREFIXES = ("### People also searched", "## Job Post Details")
+CARD_RE = re.compile(
+    r"^\|?\s*#{3}\s*\[(?P<title>.+?)\]\((?P<link>[^)\s]*[?&]jk=(?P<jk>[0-9a-f]+)[^)\s]*)\)\s*(?P<rest>.*)$"
+)
+EXTRA_RE = re.compile(
+    r"(?:Often responds (?:within|in) .*|Typically responds .*"
+    r"|\d+ hires? made in (?:the )?past \d+ days|Responsive employer"
+    r"|Urgently hiring|Easily apply"
+    r"|- (?:Full-time|Part-time|Contract|Temporary|Internship|Permanent))",
+    re.I,
+)
+EXTRA_END_RE = re.compile(r"(?:^|\s)(" + EXTRA_RE.pattern + r")$", re.I)
+EXTRA_START_RE = re.compile(r"^(" + EXTRA_RE.pattern + r")(?:\s+|$)", re.I)
+WORK_MODE_RE = re.compile(
+    r"\b(Remote|Hybrid work|Hybrid remote|Hybrid|Temporarily remote|On-site)\b( in .+)?$"
+)
+US_CITY_RE = re.compile(r"[A-Z][\w.'-]+(?: [A-Z][\w.'-]+)*, [A-Z]{2}(?: \d{5})?$")
+
+
+def strip_extras(text):
+    """Remove known badges from both ends of text; return (text, extras)."""
+    leading, trailing = [], []
+    text = text.strip()
+    while text:
+        m = EXTRA_END_RE.search(text)
+        if m:
+            trailing.insert(0, m.group(1).lstrip("- ").strip())
+            text = text[: m.start()].strip()
+            continue
+        m = EXTRA_START_RE.match(text)
+        if m:
+            leading.append(m.group(1).lstrip("- ").strip())
+            text = text[m.end():].strip()
+            continue
+        break
+    return text, leading + trailing
+
+
+def split_company_location(rest, search_location):
+    """Best-effort split of 'Company Location' into (company, location)."""
+    start = None
+    for regex in (WORK_MODE_RE, US_CITY_RE):
+        m = regex.search(rest)
+        if m:
+            start = m.start()
+            break
+    if start is None and search_location and rest.lower().endswith(search_location.lower()):
+        start = len(rest) - len(search_location)
+    if start is None and " " in rest:
+        start = rest.rindex(" ") + 1
+    if not start:
+        return rest, ""
+    company = rest[:start].strip()
+    return (company, rest[start:].strip()) if company else (rest, "")
+
+
+def parse_multiline_card(lines):
+    """Read company, location, extras from the lines after a bare card link."""
+    values, extras = [], []
+    for line in lines:
+        text = line.strip()
+        if not text or text in ("-", "|"):
+            continue
+        if CARD_RE.match(text) or text[0] in "#[|" or len(values) + len(extras) >= 4:
+            break
+        remainder, found = strip_extras(text)
+        if not remainder:
+            extras.extend(found)
+        else:
+            values.append(text)
+    values += [""] * (2 - len(values))
+    return values[0], values[1], extras + values[2:]
+
+
+def parse_cards(markdown, search_location=""):
+    lines = markdown.splitlines()
+    jobs, seen = [], set()
+    for i, line in enumerate(lines):
+        if line.startswith(STOP_PREFIXES):
+            break
+        m = CARD_RE.match(line)
+        if not m or m["jk"] in seen:
+            continue
+        seen.add(m["jk"])
+        if m["rest"]:
+            rest, extras = strip_extras(m["rest"])
+            company, location = split_company_location(rest, search_location)
+        else:
+            company, location, extras = parse_multiline_card(lines[i + 1:])
+        domain = urlparse(m["link"]).netloc
+        jobs.append({
+            "title": m["title"], "company": company, "location": location,
+            "extra": "; ".join(extras), "job_id": m["jk"],
+            "url": f"https://{domain}/viewjob?jk={m['jk']}",
+        })
+    return jobs
+
+
+def fetch_markdown(url):
+    client = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sharp-search")
+    try:
+        proc = subprocess.run([client, "fetch", url], capture_output=True, text=True, timeout=150)
+    except subprocess.TimeoutExpired:
+        sys.exit("indeed-jobs: sharp-search fetch timed out after 150 s")
+    if proc.returncode != 0:
+        print(proc.stdout + proc.stderr, file=sys.stderr)
+        sys.exit(1)
+    return proc.stdout
+
+
+def is_sign_in_wall(markdown):
+    head = markdown.splitlines()[:3]
+    return bool(head) and (head[0].startswith("# Sign In") or any("secure.indeed.com/auth" in h for h in head))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Indeed job search to CSV (page 1 only).")
+    ap.add_argument("query")
+    ap.add_argument("location", nargs="?", default="")
+    ap.add_argument("--domain", default="www.indeed.com", help="e.g. id.indeed.com")
+    ap.add_argument("--sort", choices=["relevance", "date"], default="relevance")
+    ap.add_argument("--days", type=int, help="only jobs posted in the last N days")
+    ap.add_argument("-o", "--output", help="CSV file (default: stdout)")
+    ap.add_argument("--from-file", help="parse this Markdown file instead of fetching")
+    args = ap.parse_args()
+
+    if args.from_file:
+        with open(args.from_file, encoding="utf-8") as f:
+            markdown = f.read()
+    else:
+        params = {"q": args.query}
+        if args.location:
+            params["l"] = args.location
+        if args.sort == "date":
+            params["sort"] = "date"
+        if args.days:
+            params["fromage"] = args.days
+        markdown = fetch_markdown(f"https://{args.domain}/jobs?{urlencode(params)}")
+
+    if is_sign_in_wall(markdown):
+        print("Indeed asked for sign-in; try again later or change the query", file=sys.stderr)
+        sys.exit(2)
+    jobs = parse_cards(markdown, args.location)
+    if not jobs:
+        print("no job cards found (Indeed layout may have changed)", file=sys.stderr)
+        sys.exit(3)
+
+    out = open(args.output, "w", newline="", encoding="utf-8") if args.output else sys.stdout
+    writer = csv.DictWriter(out, fieldnames=COLUMNS)
+    writer.writeheader()
+    writer.writerows(jobs)
+    if args.output:
+        out.close()
+    print(f"{len(jobs)} jobs", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

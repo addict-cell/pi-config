@@ -33,6 +33,19 @@ scripts/sharp-search fetch https://example.com/long-page --offset 40000
 
 Exit code 0 means success and the text is on stdout. Exit code 1 means the tool reported an error, such as an unreadable page or a non-text type, and the message is on stdout. Any other failure prints a `sharp-search:` message on stderr.
 
+## Indeed jobs to CSV
+
+```bash
+scripts/indeed-jobs "python developer" "Remote" -o jobs.csv
+scripts/indeed-jobs python Jakarta --domain id.indeed.com --sort date --days 3
+```
+
+- Columns: `title,company,location,extra,job_id,url`. `extra` holds badges such as "Often responds in 3 days". Without `-o`, the CSV goes to stdout.
+- Page 1 only (about 15 jobs). Indeed asks for sign-in on later pages, so vary the query, `--sort` or `--days` to get more.
+- No per-job details or pay, because `viewjob` pages return HTTP 403.
+- The company/location split is a heuristic, so check odd rows.
+- Exit codes: 0 ok, 1 fetch failed, 2 sign-in wall, 3 no job cards found.
+
 ## Troubleshooting
 
 - `Cannot connect to the Docker daemon` or `no response from the container`: start the daemon in the background with `docker-rootless-start`, wait about 5 seconds, then retry.
