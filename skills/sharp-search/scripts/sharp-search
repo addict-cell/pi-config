@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""CLI client for the sharp-search MCP server (Docker image, stdio transport).
+
+Usage:
+  sharp-search search "<query>" [--limit N]
+  sharp-search fetch <url> [--offset N] [--no-fallbacks]
+
+Each call starts a short-lived, locked-down container, sends one MCP tool call, prints the text
+result to stdout, and exits. Exit code 1 means the tool reported an error (message on stdout).
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+
+# Pinned to the digest of v1.2.1, built from commit 980a0d1 (audited 2026-12-12).
+# To upgrade: audit the new tag, `docker pull` it, and replace this digest.
+IMAGE = "ghcr.io/belluxx/sharp-search-mcp@sha256:c287371ac2885bb761e1e5cb63719c61935ad2fa2252118439ee8fa436a600d3"
+HARDENING = ["--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
+             "--security-opt", "no-new-privileges", "--memory", "512m"]
+TIMEOUT = 120
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="sharp-search", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="tool", required=True)
+    s = sub.add_parser("search", help="web search: title, URL, snippet per result")
+    s.add_argument("query")
+    s.add_argument("--limit", type=int, default=8, help="results, 1-20 (default 8)")
+    f = sub.add_parser("fetch", help="fetch a page as Markdown")
+    f.add_argument("url")
+    f.add_argument("--offset", type=int, default=0, help="character offset for the next chunk")
+    f.add_argument("--no-fallbacks", action="store_true", help="don't retry as Slack/iMessage link previewers")
+    args = parser.parse_args()
+
+    if args.tool == "search":
+        arguments = {"query": args.query, "limit": args.limit}
+    else:
+        arguments = {"url": args.url, "offset": args.offset}
+    server_args = ["--no-fallbacks"] if getattr(args, "no_fallbacks", False) else []
+
+    messages = [
+        {"jsonrpc": "2.0", "id": 0, "method": "initialize",
+         "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                    "clientInfo": {"name": "sharp-search-cli", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": args.tool, "arguments": arguments}},
+    ]
+    stdin = "".join(json.dumps(m) + "\n" for m in messages)
+    command = ["docker", "run", "-i", "--rm", *HARDENING, IMAGE, *server_args]
+    try:
+        done = subprocess.run(command, input=stdin, capture_output=True, text=True, timeout=TIMEOUT)
+    except FileNotFoundError:
+        sys.exit("sharp-search: docker not found")
+    except subprocess.TimeoutExpired:
+        sys.exit(f"sharp-search: timed out after {TIMEOUT}s")
+
+    for line in done.stdout.splitlines():
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if message.get("id") != 1:
+            continue
+        if "error" in message:
+            sys.exit(f"sharp-search: {message['error'].get('message')}")
+        result = message["result"]
+        print("\n".join(c.get("text", "") for c in result.get("content", []) if c.get("type") == "text"))
+        sys.exit(1 if result.get("isError") else 0)
+
+    tail = "\n".join(done.stderr.strip().splitlines()[-5:])
+    sys.exit(f"sharp-search: no response from the container (exit {done.returncode}). "
+             f"Is the Docker daemon running? Try: docker-rootless-start\n{tail}")
+
+
+if __name__ == "__main__":
+    main()
