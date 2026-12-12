@@ -40,11 +40,11 @@ scripts/indeed-jobs "python developer" "Remote" -o jobs.csv
 scripts/indeed-jobs python Jakarta --domain id.indeed.com --sort date --days 3
 ```
 
-- Columns: `title,company,location,extra,job_id,url`. `extra` holds badges such as "Often responds in 3 days". Without `-o`, the CSV goes to stdout.
+- Columns: `title,company,location,pay,extra,job_id,url`. `pay` is the salary on the card (e.g. "Rp. 6.000.000 - Rp. 7.000.000 a month"), empty when the card shows none. `extra` holds badges such as "Often responds in 3 days", the job type and "+N" (more job types). Without `-o`, the CSV goes to stdout.
 - Page 1 only (about 15 jobs). Indeed asks for sign-in on later pages, so vary the query, `--sort` or `--days` to get more.
-- No per-job details or pay, because `viewjob` pages return HTTP 403.
-- The company/location split is a heuristic, so check odd rows.
-- Exit codes: 0 ok, 1 fetch failed, 2 sign-in wall, 3 no job cards found.
+- No per-job details, because `viewjob` pages return HTTP 403.
+- The company/location split is a heuristic, so check odd rows (e.g. "AMAGI Indonesia" comes out as company "AMAGI", location "Indonesia").
+- Exit codes: 0 ok (also when Indeed says the search matched no jobs: header only, `0 jobs` on stderr), 1 fetch failed, 2 sign-in wall, 3 no job cards found (layout may have changed).
 
 ## Troubleshooting
 

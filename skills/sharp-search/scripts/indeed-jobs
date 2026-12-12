@@ -7,8 +7,10 @@ Usage:
     indeed-jobs x --from-file saved-page.md      # parse a saved Markdown page
 
 Fetches the search page through the sibling `sharp-search` client and writes
-columns: title,company,location,extra,job_id,url. Exit codes: 0 ok, 1 fetch
-failed, 2 Indeed sign-in wall, 3 no job cards found.
+columns: title,company,location,pay,extra,job_id,url. `pay` is the salary shown on
+the card (e.g. "Rp. 6.000.000 - Rp. 7.000.000 a month"), empty when absent.
+Exit codes: 0 ok (also when Indeed says the search matched no jobs: header only),
+1 fetch failed, 2 Indeed sign-in wall, 3 no job cards found.
 """
 import argparse
 import csv
@@ -18,7 +20,7 @@ import subprocess
 import sys
 from urllib.parse import urlencode, urlparse
 
-COLUMNS = ["title", "company", "location", "extra", "job_id", "url"]
+COLUMNS = ["title", "company", "location", "pay", "extra", "job_id", "url"]
 STOP_PREFIXES = ("### People also searched", "## Job Post Details")
 CARD_RE = re.compile(
     r"^\|?\s*#{3}\s*\[(?P<title>.+?)\]\((?P<link>[^)\s]*[?&]jk=(?P<jk>[0-9a-f]+)[^)\s]*)\)\s*(?P<rest>.*)$"
@@ -30,6 +32,13 @@ EXTRA_RE = re.compile(
     r"|- (?:Full-time|Part-time|Contract|Temporary|Internship|Permanent))",
     re.I,
 )
+_CUR = r"(?:Rp\.?|IDR|USD|SGD|\$|€|£)"
+PAY = (rf"(?:From |Up to )?{_CUR}\s?[\d.,]+\s?[KkMm]?(?:\s*[-–]\s*{_CUR}?\s?[\d.,]+\s?[KkMm]?)?"
+       r"\s+(?:a|an|per)\s+(?:hour|day|week|month|year)")
+PAY_RE = re.compile(PAY, re.I)
+PAY_END_RE = re.compile(r"(?:\s+-\s+|\s+|^)(" + PAY + r")$", re.I)
+PLUS_END_RE = re.compile(r"(?:^|\s)(\+\d+)$")
+NO_JOBS_MARKER = "did not match any jobs"
 EXTRA_END_RE = re.compile(r"(?:^|\s)(" + EXTRA_RE.pattern + r")$", re.I)
 EXTRA_START_RE = re.compile(r"^(" + EXTRA_RE.pattern + r")(?:\s+|$)", re.I)
 WORK_MODE_RE = re.compile(
@@ -39,10 +48,20 @@ US_CITY_RE = re.compile(r"[A-Z][\w.'-]+(?: [A-Z][\w.'-]+)*, [A-Z]{2}(?: \d{5})?$
 
 
 def strip_extras(text):
-    """Remove known badges from both ends of text; return (text, extras)."""
-    leading, trailing = [], []
+    """Remove pay and known badges from both ends of text; return (text, extras, pay)."""
+    leading, trailing, pay = [], [], ""
     text = text.strip()
     while text:
+        m = PLUS_END_RE.search(text)
+        if m:
+            trailing.insert(0, m.group(1))
+            text = text[: m.start()].strip()
+            continue
+        m = PAY_END_RE.search(text)
+        if m and not pay:
+            pay = m.group(1)
+            text = text[: m.start()].strip()
+            continue
         m = EXTRA_END_RE.search(text)
         if m:
             trailing.insert(0, m.group(1).lstrip("- ").strip())
@@ -54,7 +73,7 @@ def strip_extras(text):
             text = text[m.end():].strip()
             continue
         break
-    return text, leading + trailing
+    return text, leading + trailing, pay
 
 
 def split_company_location(rest, search_location):
@@ -76,21 +95,22 @@ def split_company_location(rest, search_location):
 
 
 def parse_multiline_card(lines):
-    """Read company, location, extras from the lines after a bare card link."""
-    values, extras = [], []
+    """Read company, location, pay, extras from the lines after a bare card link."""
+    values, extras, pay = [], [], ""
     for line in lines:
         text = line.strip()
         if not text or text in ("-", "|"):
             continue
         if CARD_RE.match(text) or text[0] in "#[|" or len(values) + len(extras) >= 4:
             break
-        remainder, found = strip_extras(text)
+        remainder, found, found_pay = strip_extras(text)
         if not remainder:
             extras.extend(found)
+            pay = pay or found_pay
         else:
             values.append(text)
     values += [""] * (2 - len(values))
-    return values[0], values[1], extras + values[2:]
+    return values[0], values[1], pay, extras + values[2:]
 
 
 def parse_cards(markdown, search_location=""):
@@ -104,13 +124,13 @@ def parse_cards(markdown, search_location=""):
             continue
         seen.add(m["jk"])
         if m["rest"]:
-            rest, extras = strip_extras(m["rest"])
+            rest, extras, pay = strip_extras(m["rest"])
             company, location = split_company_location(rest, search_location)
         else:
-            company, location, extras = parse_multiline_card(lines[i + 1:])
+            company, location, pay, extras = parse_multiline_card(lines[i + 1:])
         domain = urlparse(m["link"]).netloc
         jobs.append({
-            "title": m["title"], "company": company, "location": location,
+            "title": m["title"], "company": company, "location": location, "pay": pay,
             "extra": "; ".join(extras), "job_id": m["jk"],
             "url": f"https://{domain}/viewjob?jk={m['jk']}",
         })
@@ -161,8 +181,9 @@ def main():
     if is_sign_in_wall(markdown):
         print("Indeed asked for sign-in; try again later or change the query", file=sys.stderr)
         sys.exit(2)
-    jobs = parse_cards(markdown, args.location)
-    if not jobs:
+    no_matches = NO_JOBS_MARKER in markdown
+    jobs = [] if no_matches else parse_cards(markdown, args.location)
+    if not jobs and not no_matches:
         print("no job cards found (Indeed layout may have changed)", file=sys.stderr)
         sys.exit(3)
 
