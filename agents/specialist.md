@@ -3,8 +3,7 @@ name: specialist
 display_name: Specialist
 description: "High-reasoning worker for complex, ambiguous subtasks. Use for root-cause debugging, multi-file architectural changes, edge-case analysis, nuanced synthesis, or retrying a task where `executor` failed. Do not use for straightforward lookups or mechanical edits. The prompt must be self-contained: goal, context, what is known or ruled out, constraints, verification, done criteria."
 color: magenta
-# TODO: switch to the Neon model once its bridge is installed (interim model below).
-model: claude-bridge/claude-sonnet-5-5
+model: gemini-bridge/gemini-4-neon
 thinking: medium
 tools: read, bash, edit, write, grep, find, ls
 extensions: false
