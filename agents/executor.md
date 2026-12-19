@@ -3,7 +3,7 @@ name: executor
 display_name: Executor
 description: "Fast, low-cost worker for well-scoped tasks. Use for file reading, search, data extraction, formatting, boilerplate edits, summarization, and executing explicit step-by-step specs. Always prefer this agent first when instructions are concrete. The prompt must be a self-contained brief (goal, working directory, files, exact steps, verification, done criteria); this agent sees nothing else."
 color: cyan
-model: gemini-bridge/gemini-4-hydrogen
+model: gemini-bridge/gemini-helium
 thinking: low
 tools: read, bash, edit, write, grep, find, ls
 extensions: false
