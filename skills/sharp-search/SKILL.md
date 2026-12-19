@@ -6,7 +6,7 @@ compatibility: Needs Docker (rootless daemon on this machine) and python3.
 
 # sharp-search
 
-A command-line client for the `sharp-search` MCP server. Each call starts a short-lived, locked-down container (read-only, no capabilities, 512 MB). The container is pinned to an audited image digest. It cannot click, log in, or keep cookies between calls.
+A command-line client for the `sharp-search` MCP server. Each call starts a short-lived, locked-down container (read-only, no capabilities, 512 MB). The container image is pinned by SHA-256 digest (`@sha256:...`), so Docker verifies the container checksum on pull and rejects any modified image even if the owner overwrites a tag. It cannot click, log in, or keep cookies between calls.
 
 ## When to use which tool
 

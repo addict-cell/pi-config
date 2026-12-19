@@ -47,6 +47,7 @@ Note what you will copy, not invent: naming, imports and exports, module boundar
 
 - **Bug fix: reproduce first.** Run the failing test or a command that shows the bug and quote its output before editing. A fix for a bug you never observed is a guess.
 - Add or update a focused test that fails without the change and passes with it, in the project's existing test style.
+- Test only behavior this unit decides. Skip tests that only prove language or library behavior (e.g. that `await` propagates a rejection), and check whether a caller's test already covers it.
 - Run only commands the repo defines: package scripts, Makefile, CI config, or docs. Don't guess a package manager or test runner.
 - Run what covers the change — tests, then lint, types, format, build.
 - **Stop after two failed attempts at the same check.** Report the blocker, what you tried, and the verbatim error. Don't keep guessing.

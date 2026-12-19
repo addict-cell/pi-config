@@ -14,9 +14,13 @@ import json
 import subprocess
 import sys
 
-# Pinned to the digest of v1.2.1, built from commit 980a0d1 (audited 2026-12-12).
-# To upgrade: audit the new tag, `docker pull` it, and replace this digest.
-IMAGE = "ghcr.io/belluxx/sharp-search-mcp@sha256:c287371ac2885bb761e1e5cb63719c61935ad2fa2252118439ee8fa436a600d3"
+# Pinned to the multi-arch OCI index digest of v1.2.1 (commit 980a0d1, audited 2026-12-12).
+# Covers linux/amd64 and linux/arm64. Docker verifies this SHA-256 against the manifest and
+# every layer on pull, so overwriting a tag (`1.2.1` or `latest`) cannot swap the container.
+# To upgrade: audit the new tag, `docker pull` it, and replace IMAGE_DIGEST.
+IMAGE_REPO = "ghcr.io/belluxx/sharp-search-mcp"
+IMAGE_DIGEST = "sha256:c287371ac2885bb761e1e5cb63719c61935ad2fa2252118439ee8fa436a600d3"
+IMAGE = f"{IMAGE_REPO}@{IMAGE_DIGEST}"
 HARDENING = ["--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
              "--security-opt", "no-new-privileges", "--memory", "512m"]
 TIMEOUT = 120
